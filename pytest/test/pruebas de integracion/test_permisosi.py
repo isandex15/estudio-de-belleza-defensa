@@ -74,16 +74,16 @@ def datos_permisos():
     try:
         yield datos
     finally:
+        cursor = modelo.conexion.cursor()
         for cod_permiso in permisos_creados:
-            cursor = modelo.conexion.cursor()
             cursor.execute("""
-                UPDATE seguridad.permiso
-                SET status = 0
-                WHERE cod_permiso = %s
-            """, (cod_permiso,))
-            modelo.conexion.commit()
-            cursor.close()
+                DELETE FROM seguridad.rol_permiso
+                WHERE cor_rol = %s
+                  AND cod_permiso = %s
+            """, (cod_rol, cod_permiso))
 
+        modelo.conexion.commit()
+        cursor.close()
         modelo.conexion.close()
 
 
