@@ -63,7 +63,7 @@ CREATE TABLE IF NOT EXISTS permiso (
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS rol_permiso (
-    cod_rol_permiso INT NOT NULL,
+    cod_rol_permiso INT NOT NULL AUTO_INCREMENT,
     cor_rol INT NOT NULL,
     cod_permiso INT NOT NULL,
     PRIMARY KEY (cod_rol_permiso)

@@ -23,7 +23,17 @@ def datos_reserva():
     cursor = modelo.conexion.cursor(dictionary=True)
 
     fecha = date.today().isoformat()
-    hora = "11:00 am"
+    horas_prueba = (
+        "11:00 am",
+        "12:00 pm",
+        "01:00 pm",
+        "02:00 pm",
+        "03:00 pm",
+        "04:00 pm",
+        "05:00 pm",
+        "06:00 pm",
+        "07:00 pm",
+    )
 
     cursor.execute("""
         SELECT cedula
@@ -33,21 +43,27 @@ def datos_reserva():
     """)
     cliente = cursor.fetchone()
 
-    cursor.execute("""
-        SELECT e.cedula_especialista
-        FROM especialista e
-        WHERE e.status = 1
-        AND NOT EXISTS (
-            SELECT 1
-            FROM servicio s
-            WHERE s.cedula_especialista = e.cedula_especialista
-            AND s.fecha = %s
-            AND s.hora = %s
-            AND s.status = 1
-        )
-        LIMIT 1
-    """, (fecha, hora))
-    especialista = cursor.fetchone()
+    especialista = None
+    hora = None
+    for hora_candidata in horas_prueba:
+        cursor.execute("""
+            SELECT e.cedula_especialista
+            FROM especialista e
+            WHERE e.status = 1
+            AND NOT EXISTS (
+                SELECT 1
+                FROM servicio s
+                WHERE s.cedula_especialista = e.cedula_especialista
+                AND s.fecha = %s
+                AND s.hora = %s
+                AND s.status = 1
+            )
+            LIMIT 1
+        """, (fecha, hora_candidata))
+        especialista = cursor.fetchone()
+        if especialista:
+            hora = hora_candidata
+            break
 
     cursor.execute("""
         SELECT cod_tipo_servicio
@@ -71,7 +87,7 @@ def datos_reserva():
     if not cliente:
         faltantes.append("un cliente activo")
     if not especialista:
-        faltantes.append("un especialista libre hoy a las 11:00 am")
+        faltantes.append("un especialista libre hoy en un horario de prueba")
     if len(servicios) != 3:
         faltantes.append("tres tipos de servicio activos")
     if not producto:
