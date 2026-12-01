@@ -1,4 +1,5 @@
 from admin.config.conexion import Conexion
+from admin.config.config import DB_SEGURIDAD_NAME
 import datetime
 import re
 import os
@@ -263,7 +264,7 @@ class PagospersonalModelo(Conexion):
 
     def consultar(self):
         cursor = self.conexion.cursor(dictionary=True)
-        sql = """
+        sql = f"""
             SELECT
                 pp.cod_pago_personal,
                 pp.fecha_pago,
@@ -290,8 +291,8 @@ class PagospersonalModelo(Conexion):
                 fn_calcular_total_pago_personal(ue.cedula, pp.fecha_pago) AS total_pago_dia
             FROM pago_personal pp
             INNER JOIN servicio s ON pp.cod_servicio = s.cod_servicio
-            INNER JOIN seguridad.usuario u ON s.cedula = u.cedula
-            LEFT JOIN seguridad.usuario ue ON ue.cedula = s.cedula_especialista
+            INNER JOIN {DB_SEGURIDAD_NAME}.usuario u ON s.cedula = u.cedula
+            LEFT JOIN {DB_SEGURIDAD_NAME}.usuario ue ON ue.cedula = s.cedula_especialista
             LEFT JOIN banco b ON b.cod_banco = pp.cod_banco
             LEFT JOIN (
                 SELECT
@@ -314,7 +315,7 @@ class PagospersonalModelo(Conexion):
 
     def listar_servicios(self):
         cursor = self.conexion.cursor(dictionary=True)
-        sql = """
+        sql = f"""
             SELECT
                 s.cod_servicio,
                 s.fecha,
@@ -325,8 +326,8 @@ class PagospersonalModelo(Conexion):
                 CONCAT(COALESCE(ue.nombre_usuario, ''), ' ', COALESCE(ue.apellido_usuario, '')) AS nombre_especialista,
                 COALESCE(SUM(GREATEST(CAST(ds.cantidad_servicio AS DECIMAL(10,2)), 1) * ts.precio), 0) AS precio_total
             FROM servicio s
-            INNER JOIN seguridad.usuario u ON s.cedula = u.cedula
-            LEFT JOIN seguridad.usuario ue ON ue.cedula = s.cedula_especialista
+            INNER JOIN {DB_SEGURIDAD_NAME}.usuario u ON s.cedula = u.cedula
+            LEFT JOIN {DB_SEGURIDAD_NAME}.usuario ue ON ue.cedula = s.cedula_especialista
             LEFT JOIN detalle_servicio ds ON ds.cod_servicio = s.cod_servicio
             LEFT JOIN tipo_servicio ts ON ts.cod_tipo_servicio = ds.cod_tipo_servicio
             WHERE s.status = 1
@@ -346,14 +347,14 @@ class PagospersonalModelo(Conexion):
 
     def listar_personal(self):
         cursor = self.conexion.cursor(dictionary=True)
-        sql = """
+        sql = f"""
             SELECT
                 u.cedula,
                 u.nombre_usuario,
                 u.apellido_usuario,
                 esp.cedula_especialista,
                 esp.especialista
-            FROM seguridad.usuario u
+            FROM {DB_SEGURIDAD_NAME}.usuario u
             INNER JOIN especialista esp ON esp.cedula_especialista = u.cedula
             WHERE u.status = 1
             ORDER BY u.nombre_usuario ASC

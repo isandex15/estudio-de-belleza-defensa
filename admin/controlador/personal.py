@@ -88,7 +88,7 @@ def handle_request(ruta):
                 return jsonify({
                     "icon": "success",
                     "title": "Editado con éxito",
-                    "text": "Los datos del cliente fueron actualizados correctamente."
+                    "text": "Los datos del personalfueron actualizados correctamente."
                 })
             else:
                 return jsonify({

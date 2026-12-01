@@ -25,14 +25,40 @@ def datos_unidad():
 
     presentaciones = modelo.obtener_presentaciones()
     medidas = modelo.obtener_medidas()
-
-    if len(presentaciones) < 2 or len(medidas) < 2:
-        modelo.conexion.close()
-        pytest.fail(
-            "Se requieren al menos dos presentaciones y dos medidas."
-        )
-
     unidades_creadas = []
+    presentaciones_creadas = []
+    medidas_creadas = []
+    setup_completado = False
+
+    cursor = modelo.conexion.cursor()
+    try:
+        for _ in range(max(0, 2 - len(presentaciones))):
+            cursor.execute(
+                "INSERT INTO presentacion (presentacion, status) VALUES (%s, 1)",
+                (f"pytest_presentacion_{uuid4().hex}",),
+            )
+            cod_presentacion = cursor.lastrowid
+            presentaciones_creadas.append(cod_presentacion)
+            presentaciones.append({"cod_presentacion": cod_presentacion})
+
+        for _ in range(max(0, 2 - len(medidas))):
+            cursor.execute(
+                "INSERT INTO medida (medida, status) VALUES (%s, 1)",
+                (f"pytest_medida_{uuid4().hex}",),
+            )
+            cod_medida = cursor.lastrowid
+            medidas_creadas.append(cod_medida)
+            medidas.append({"cod_medida": cod_medida})
+
+        modelo.conexion.commit()
+        setup_completado = True
+    except Exception:
+        modelo.conexion.rollback()
+        raise
+    finally:
+        cursor.close()
+        if not setup_completado:
+            modelo.conexion.close()
 
     datos = {
         "modelo": modelo,
@@ -57,6 +83,19 @@ def datos_unidad():
                     f"No se pudo eliminar la unidad de prueba {cod_unidad}."
                 )
 
+        cursor = modelo.conexion.cursor()
+        for cod_medida in medidas_creadas:
+            cursor.execute(
+                "DELETE FROM medida WHERE cod_medida = %s",
+                (cod_medida,),
+            )
+        for cod_presentacion in presentaciones_creadas:
+            cursor.execute(
+                "DELETE FROM presentacion WHERE cod_presentacion = %s",
+                (cod_presentacion,),
+            )
+        modelo.conexion.commit()
+        cursor.close()
         modelo.conexion.close()
 
 

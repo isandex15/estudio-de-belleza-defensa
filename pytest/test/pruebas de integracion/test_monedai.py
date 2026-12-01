@@ -11,7 +11,7 @@ def _nombre_temporal():
 
 
 @pytest.fixture
-def datos_moneda(ready_test_database):
+def datos_moneda():
     modelo = MonedaModelo()
     datos = {
         "modelo": modelo,

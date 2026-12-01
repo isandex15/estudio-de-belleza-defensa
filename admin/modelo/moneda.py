@@ -1,5 +1,6 @@
 from admin.config.conexion import Conexion
 import datetime
+import math
 import re
 import unicodedata
 
@@ -138,13 +139,6 @@ class MonedaModelo(Conexion):
                 cod_moneda = cursor.fetchone()[0]
 
             self.conexion.commit()
-            # Registrar un cambio inicial 
-            try:
-                fecha_hoy = datetime.date.today().strftime('%Y-%m-%d')
-                self.registrar_cambio(0, fecha_hoy, cod_moneda)
-            except Exception:
-                pass
-
             cursor.close()
             return 1
 
@@ -171,13 +165,6 @@ class MonedaModelo(Conexion):
             ))
 
             self.conexion.commit()
-            # Registrar cambio 
-            try:
-                fecha_hoy = datetime.date.today().strftime('%Y-%m-%d')
-                self.registrar_cambio(0, fecha_hoy, self.__cod_moneda)
-            except Exception:
-                pass
-
             cursor.close()
 
             return 1
@@ -274,43 +261,6 @@ class MonedaModelo(Conexion):
 
             return resultado
 
-    def registrar_cambio(self, valor, fecha, cod_moneda):
-        try:
-            cursor = self.conexion.cursor()
-           
-            try:
-                if not getattr(self.conexion, 'in_transaction', False):
-                    self.conexion.start_transaction()
-            except Exception:
-              
-                pass
-
-            cursor.execute(
-                "SELECT cod_cambio FROM cambio WHERE cod_moneda = %s AND fecha = %s",
-                (cod_moneda, fecha)
-            )
-            cambio_existente = cursor.fetchone()
-
-            if cambio_existente:
-                cursor.execute(
-                    "UPDATE cambio SET valor = %s WHERE cod_cambio = %s",
-                    (valor, cambio_existente[0])
-                )
-            else:
-                cursor.execute(
-                    "INSERT INTO cambio (valor, fecha, cod_moneda) VALUES (%s, %s, %s)",
-                    (valor, fecha, cod_moneda)
-                )
-
-            self.conexion.commit()
-            cursor.close()
-            return 1
-
-        except Exception as e:
-            self.conexion.rollback()
-            print("Error al registrar cambio:", e)
-            return 0
-
     def actualizar_tasas_automaticas(
         self,
         tasa_bcv,
@@ -336,13 +286,16 @@ class MonedaModelo(Conexion):
             actualizadas = 0
             for moneda in monedas:
                 nombre = (moneda.get('nombre_moneda') or '').strip().lower()
-                nombre_sin_acentos = unicodedata.normalize("NFKD", nombre)
-                nombre_limpio = re.sub(
-                    r'[^a-z]+',
-                    '',
-                    nombre_sin_acentos.encode("ascii", "ignore").decode("ascii")
+                nombre_sin_acentos = ''.join(
+                    caracter
+                    for caracter in unicodedata.normalize('NFKD', nombre)
+                    if not unicodedata.combining(caracter)
                 )
-                if nombre_limpio in {'bcv', 'dolar', 'dolarves', 'usd', 'usdv', 'dolarv'}:
+                nombre_limpio = re.sub(r'[^a-z]+', '', nombre_sin_acentos)
+                if nombre_limpio in {
+                    'bcv', 'dolar', 'dolares', 'dolarbcv', 'dolaroficial',
+                    'dolarves', 'usd', 'usdv', 'dolarv'
+                }:
               
                     valor = float(tasa_bcv)
                 elif nombre_limpio in {'usdt', 'tether', 'stablecoin'}:
@@ -365,8 +318,36 @@ class MonedaModelo(Conexion):
                 else:
                     continue
 
-                if self.registrar_cambio(valor, fecha_hoy, moneda['cod_moneda']) == 1:
+                cursor = self.conexion.cursor()
+                try:
+                    cursor.execute(
+                        """
+                        SELECT valor
+                        FROM cambio
+                        WHERE cod_moneda = %s
+                        ORDER BY fecha DESC, cod_cambio DESC
+                        LIMIT 1
+                        """,
+                        (moneda['cod_moneda'],)
+                    )
+                    cambio_actual = cursor.fetchone()
+
+                    if cambio_actual and math.isclose(
+                        float(cambio_actual[0]),
+                        valor,
+                        rel_tol=1e-7,
+                        abs_tol=1e-7
+                    ):
+                        continue
+
+                    cursor.execute(
+                        "INSERT INTO cambio (valor, fecha, cod_moneda) VALUES (%s, %s, %s)",
+                        (valor, fecha_hoy, moneda['cod_moneda'])
+                    )
+                    self.conexion.commit()
                     actualizadas += 1
+                finally:
+                    cursor.close()
 
             return actualizadas
 

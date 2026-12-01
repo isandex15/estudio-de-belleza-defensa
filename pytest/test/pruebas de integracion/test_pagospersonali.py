@@ -8,7 +8,7 @@ from admin.modelo.pagospersonal import PagospersonalModelo
 
 
 @pytest.fixture
-def datos_pago_personal(ready_test_database):
+def datos_pago_personal():
     modelo = PagospersonalModelo()
     cursor = modelo.conexion.cursor(dictionary=True)
     cursor.execute(

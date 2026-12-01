@@ -7,7 +7,7 @@ from admin.modelo.personal import PersonalModelo
 
 
 @pytest.fixture
-def datos_personal(ready_test_database):
+def datos_personal():
     modelo = PersonalModelo()
     cursor = modelo.conexion.cursor()
     cursor.execute(

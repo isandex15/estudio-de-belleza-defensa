@@ -33,7 +33,7 @@ def datos_compra():
         """
         SELECT cod_producto, stock
         FROM producto
-        WHERE status = 1
+        WHERE status = 1 AND stock >= 3
         ORDER BY cod_producto
         LIMIT 1
         """
@@ -56,7 +56,7 @@ def datos_compra():
         modelo.conexion.close()
         pytest.fail(
             "La base de datos de pruebas requiere un proveedor, un producto "
-            "y un usuario activos."
+            "activo con stock de al menos 3 y un usuario activo."
         )
 
     compras_creadas = []

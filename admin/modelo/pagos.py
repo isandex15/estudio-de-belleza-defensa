@@ -1,4 +1,5 @@
 from admin.config.conexion import Conexion
+from admin.config.config import DB_SEGURIDAD_NAME
 import os
 import re
 import datetime
@@ -343,7 +344,7 @@ class PagosModelo(Conexion):
 
     def consultar(self):
         cursor = self.conexion.cursor(dictionary=True)
-        sql = """
+        sql = f"""
             SELECT
                 p.cod_pago,
                 p.fecha_pago,
@@ -379,7 +380,7 @@ class PagosModelo(Conexion):
             FROM pago p
             INNER JOIN servicio s
                 ON s.cod_servicio = p.cod_servicio
-            INNER JOIN seguridad.usuario u
+            INNER JOIN {DB_SEGURIDAD_NAME}.usuario u
                 ON u.cedula = s.cedula
             LEFT JOIN promocion pr
                 ON pr.cod_promo = s.cod_promo
@@ -425,12 +426,12 @@ class PagosModelo(Conexion):
 
     def listar_clientes(self):
         cursor = self.conexion.cursor(dictionary=True)
-        cursor.execute("""
+        cursor.execute(f"""
             SELECT DISTINCT
                 u.cedula,
                 u.nombre_usuario AS nombre_cliente
             FROM servicio s
-            INNER JOIN seguridad.usuario u ON s.cedula = u.cedula
+            INNER JOIN {DB_SEGURIDAD_NAME}.usuario u ON s.cedula = u.cedula
             WHERE s.status = 1
             ORDER BY u.nombre_usuario ASC
         """)
@@ -440,7 +441,7 @@ class PagosModelo(Conexion):
 
     def listar_servicios(self):
         cursor = self.conexion.cursor(dictionary=True)
-        cursor.execute("""
+        cursor.execute(f"""
             SELECT
                 s.cod_servicio,
                 s.fecha,
@@ -456,7 +457,7 @@ class PagosModelo(Conexion):
                 pr.descuento AS descuento_promocion,
                 GROUP_CONCAT(DISTINCT ts.precio SEPARATOR ' | ') AS precios
             FROM servicio s
-            INNER JOIN seguridad.usuario u ON s.cedula = u.cedula
+            INNER JOIN {DB_SEGURIDAD_NAME}.usuario u ON s.cedula = u.cedula
             LEFT JOIN promocion pr ON pr.cod_promo = s.cod_promo
             LEFT JOIN (
                 SELECT

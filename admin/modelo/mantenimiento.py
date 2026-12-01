@@ -1,4 +1,5 @@
 from admin.config.conexion import Conexion
+from admin.config.config import DB_SEGURIDAD_NAME
 import os
 import re
 import datetime
@@ -280,8 +281,8 @@ class MantenimientoModelo(Conexion):
                 ))
             except Exception:
                 cursor.execute(
-                    """
-                    INSERT INTO seguridad.mantenimiento (
+                    f"""
+                    INSERT INTO {DB_SEGURIDAD_NAME}.mantenimiento (
                         nombre_archivo,
                         tamano,
                         fecha,
@@ -309,11 +310,11 @@ class MantenimientoModelo(Conexion):
     def consultar(self):
         cursor = self.conexion.cursor(dictionary=True)
         cursor.execute(
-            """
+            f"""
             SELECT m.cod_mantenimiento, m.nombre_archivo, m.tamano, m.fecha, m.hora, m.cedula_usuario,
                    u.nombre_usuario
-            FROM seguridad.mantenimiento m
-            LEFT JOIN seguridad.usuario u ON m.cedula_usuario = u.cedula
+            FROM {DB_SEGURIDAD_NAME}.mantenimiento m
+            LEFT JOIN {DB_SEGURIDAD_NAME}.usuario u ON m.cedula_usuario = u.cedula
             ORDER BY m.fecha DESC, m.cod_mantenimiento DESC
             """
         )
@@ -323,7 +324,7 @@ class MantenimientoModelo(Conexion):
 
     def listar_usuarios(self):
         cursor = self.conexion.cursor(dictionary=True)
-        cursor.execute("SELECT cedula, nombre_usuario FROM seguridad.usuario WHERE status = 1 ORDER BY nombre_usuario ASC")
+        cursor.execute(f"SELECT cedula, nombre_usuario FROM {DB_SEGURIDAD_NAME}.usuario WHERE status = 1 ORDER BY nombre_usuario ASC")
         resultados = cursor.fetchall()
         cursor.close()
         return resultados
@@ -332,7 +333,7 @@ class MantenimientoModelo(Conexion):
         try:
             cursor = self.conexion.cursor()
             self.conexion.start_transaction()
-            cursor.execute("DELETE FROM seguridad.mantenimiento WHERE cod_mantenimiento = %s", (cod,))
+            cursor.execute(f"DELETE FROM {DB_SEGURIDAD_NAME}.mantenimiento WHERE cod_mantenimiento = %s", (cod,))
             filas = cursor.rowcount
             self.conexion.commit()
             cursor.close()

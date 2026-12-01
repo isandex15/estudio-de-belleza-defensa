@@ -57,17 +57,33 @@ def datos_reserva():
     """)
     servicios = cursor.fetchall()
 
+    cursor.execute("""
+        SELECT cod_producto, stock
+        FROM producto
+        WHERE status = 1 AND stock >= 3
+        ORDER BY cod_producto
+        LIMIT 1
+    """)
+    producto = cursor.fetchone()
     cursor.close()
 
-    productos = modelo.obtenerProductosDisponibles()
-    producto = next(
-        (p for p in productos if p["stock"] >= 3),
-        None
-    )
+    faltantes = []
+    if not cliente:
+        faltantes.append("un cliente activo")
+    if not especialista:
+        faltantes.append("un especialista libre hoy a las 11:00 am")
+    if len(servicios) != 3:
+        faltantes.append("tres tipos de servicio activos")
+    if not producto:
+        faltantes.append("un producto activo con stock de al menos 3")
 
-    if not cliente or not especialista or len(servicios) != 3 or not producto:
+    if faltantes:
         modelo.conexion.close()
-        pytest.fail("No existen datos suficientes para registrar la reserva.")
+        pytest.fail(
+            "Faltan datos para registrar la reserva: "
+            + ", ".join(faltantes)
+            + "."
+        )
 
     datos = {
         "modelo": modelo,

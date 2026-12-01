@@ -52,14 +52,70 @@ def _calcular_valor_cambio(monto, nombre_moneda, modelo, tasa_bcv=0.0, tasa_usdt
     return monto_valor * float(tasa_bcv)
 
 
+def _obtener_datos_pagos(modelo, mensaje):
+    tasa_bcv = obtener_tasa_bcv()
+    tasa_usdt_ves = obtener_tasa_usdt_ves()
+    tasa_usdt_binance = obtener_tasa_usdt_binance()
+    tasa_paralelo = obtener_tasa_paralelo()
+    tasa_euro_usd = obtener_tasa_euro_usd()
+    registro = modelo.consultar()
+    for pago in registro:
+        pago['valor'] = _calcular_valor_cambio(
+            pago.get('monto'),
+            pago.get('nombre_moneda'),
+            modelo,
+            tasa_bcv,
+            tasa_usdt_ves,
+            tasa_usdt_binance,
+            tasa_paralelo,
+            tasa_euro_usd,
+        )
+    tipopagos = modelo.listar_tipos_pago()
+    monedas = modelo.listar_monedas()
+    servicios = modelo.listar_servicios()
+    clientes = modelo.listar_clientes()
+
+    for servicio in servicios:
+        try:
+            precio_val = float(servicio.get('precio_total') or 0)
+        except Exception:
+            precio_val = 0.0
+
+        if not precio_val or precio_val <= 0:
+            precios_raw = servicio.get('precios') or ''
+            if precios_raw:
+                suma = 0.0
+                for part in precios_raw.split(' | '):
+                    try:
+                        suma += float(part)
+                    except Exception:
+                        continue
+                if suma > 0:
+                    servicio['precio_total'] = suma
+
+    return {
+        "registro": registro,
+        "tipopagos": tipopagos,
+        "monedas": monedas,
+        "servicios": servicios,
+        "clientes": clientes,
+        "mensaje": mensaje
+    }
+
+
 def handle_request(ruta):
-    return pagos()
-
-
-def pagos():
     modelo = PagosModelo()
     mensaje = None
 
+    # =========================
+    # CONSULTA (GET)
+    # =========================
+    if request.method == "GET":
+        return _obtener_datos_pagos(modelo, mensaje)
+
+    # =========================
+    # REGISTRAR PAGO
+    # =========================
     if request.method == "POST" and request.form.get("registrar"):
         errores = []
 
@@ -179,21 +235,33 @@ def pagos():
             "text": resultado.get("error", "No se pudo registrar el pago ni el detalle.")
         })
 
+    # =========================
+    # LISTAR PAGOS
+    # =========================
     if request.method == "POST" and request.form.get("listar"):
         cod_servicio = int(request.form.get("cod_servicio", 0) or 0)
         data = modelo.consultar_por_servicio(cod_servicio)
         return jsonify({"success": True, "data": data})
 
+    # =========================
+    # VERIFICAR PAGO
+    # =========================
     if request.method == "POST" and request.form.get("verificar_pago"):
         cod_servicio = int(request.form.get("cod_servicio", 0) or 0)
         return jsonify({
             "registrado": bool(cod_servicio and modelo.existe_pago_activo(cod_servicio))
         })
 
+    # =========================
+    # LISTAR TIPOS DE PAGO
+    # =========================
     if request.method == "POST" and request.form.get("listar_tipos_pago"):
         tipos = modelo.listar_tipos_pago()
         return jsonify({"success": True, "data": tipos})
 
+    # =========================
+    # ANULAR PAGO
+    # =========================
     if request.method == "POST" and request.form.get("anular"):
         cod_pago = request.form.get("cod_pago_a_anular")
 
@@ -218,44 +286,11 @@ def pagos():
             "text": "No se indicó el pago a anular"
         })
 
-    tasa_bcv = obtener_tasa_bcv()
-    tasa_usdt_ves = obtener_tasa_usdt_ves()
-    tasa_usdt_binance = obtener_tasa_usdt_binance()
-    tasa_paralelo = obtener_tasa_paralelo()
-    tasa_euro_usd = obtener_tasa_euro_usd()
-    registro = modelo.consultar()
-    for pago in registro:
-        pago['valor'] = _calcular_valor_cambio(
-            pago.get('monto'),
-            pago.get('nombre_moneda'),
-            modelo,
-            tasa_bcv,
-            tasa_usdt_ves,
-            tasa_usdt_binance,
-            tasa_paralelo,
-            tasa_euro_usd,
-        )
-    tipopagos = modelo.listar_tipos_pago()
-    monedas = modelo.listar_monedas()
-    servicios = modelo.listar_servicios()
-    clientes = modelo.listar_clientes()
-    
-    for s in servicios:
-        try:
-            precio_val = float(s.get('precio_total') or 0)
-        except Exception:
-            precio_val = 0.0
+    # =========================
+    # DEFAULT
+    # =========================
+    return _obtener_datos_pagos(modelo, mensaje)
 
-        if not precio_val or precio_val <= 0:
-            precios_raw = s.get('precios') or ''
-            if precios_raw:
-                suma = 0.0
-                for part in precios_raw.split(' | '):
-                    try:
-                        v = float(part)
-                        suma += v
-                    except Exception:
-                        continue
-                if suma > 0:
-                    s['precio_total'] = suma
-    return {"registro": registro, "tipopagos": tipopagos, "monedas": monedas, "servicios": servicios, "clientes": clientes, "mensaje": mensaje}
+
+def pagos():
+    return handle_request(None)

@@ -1,29 +1,38 @@
-from flask import request, jsonify
-from admin.modelo.pagospersonal import PagospersonalModelo
 import re
+
+from flask import jsonify, request
+
+from admin.modelo.pagospersonal import PagospersonalModelo
 
 
 def handle_request(ruta):
-    return pagospersonal()
-
-
-# PAGOS PERSONAL
-def pagospersonal():
     modelo = PagospersonalModelo()
     mensaje = None
 
+    if request.method == "GET":
+        return _obtener_datos_pagospersonal(modelo, mensaje)
+
+    # =========================
+    # VERIFICAR REFERENCIA
+    # =========================
     if request.method == "POST" and request.form.get("verificar_referencia"):
         referencia_pago = request.form.get("referencia_pago", "").strip()
         return jsonify({
             "registrada": bool(referencia_pago and modelo.existe_referencia(referencia_pago))
         })
 
+    # =========================
+    # VERIFICAR PAGO PERSONAL
+    # =========================
     if request.method == "POST" and request.form.get("verificar_pago_personal"):
         cod_servicio = int(request.form.get("cod_servicio", 0) or 0)
         return jsonify({
             "registrado": bool(cod_servicio and modelo.existe_pago_activo(cod_servicio))
         })
 
+    # =========================
+    # CREAR BANCO
+    # =========================
     if request.method == "POST" and request.form.get("crear_banco"):
         nombre_banco = (request.form.get("nombre_banco", "") or "").strip()
         if not nombre_banco:
@@ -70,6 +79,9 @@ def pagospersonal():
             "text": modelo.ultimo_error or "No se pudo registrar el banco."
         })
 
+    # =========================
+    # REGISTRAR PAGO PERSONAL
+    # =========================
     if request.method == "POST" and request.form.get("registrar"):
         errores = []
 
@@ -179,6 +191,9 @@ def pagospersonal():
             "text": modelo.ultimo_error or "No se pudo registrar el pago del personal."
         })
 
+    # =========================
+    # ANULAR PAGO PERSONAL
+    # =========================
     if request.method == "POST" and request.form.get("anular"):
         cod_pago_personal = request.form.get("cod_pago_personal_a_anular")
         if not cod_pago_personal or not str(cod_pago_personal).isdigit():
@@ -201,14 +216,21 @@ def pagospersonal():
             "text": modelo.ultimo_error or "El pago no existe o ya estaba anulado."
         })
 
-    registro = modelo.consultar()
-    servicios = modelo.listar_servicios()
-    bancos = modelo.listar_bancos()
-    tipopagos = modelo.listar_tipos_pago()
+    # =========================
+    # DEFAULT
+    # =========================
+    return _obtener_datos_pagospersonal(modelo, mensaje)
+
+
+def _obtener_datos_pagospersonal(modelo, mensaje):
     return {
-        "registro": registro,
-        "servicios": servicios,
-        "bancos": bancos,
-        "tipopagos": tipopagos,
+        "registro": modelo.consultar(),
+        "servicios": modelo.listar_servicios(),
+        "bancos": modelo.listar_bancos(),
+        "tipopagos": modelo.listar_tipos_pago(),
         "mensaje": mensaje
     }
+
+
+def pagospersonal():
+    return handle_request(None)

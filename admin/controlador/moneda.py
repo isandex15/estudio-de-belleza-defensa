@@ -1,13 +1,7 @@
-from flask import request, jsonify
+from flask import current_app, request, jsonify
 
 from admin.modelo.moneda import MonedaModelo
-from admin.servicios.tasa import (
-    obtener_tasa_bcv,
-    obtener_tasa_usdt_binance,
-    obtener_tasa_usdt_ves,
-    obtener_tasa_paralelo,
-    obtener_tasa_euro_usd,
-)
+from admin.servicios.tasa import actualizar_tasas_moneda, obtener_tasa_bcv
 
 
 # MONEDA
@@ -49,19 +43,12 @@ def handle_request(ruta):
         resul = modelo.registrar()
 
         if resul == 1:
-            tasa_bcv = obtener_tasa_bcv()
-            tasa_usdt_ves = obtener_tasa_usdt_ves()
-            tasa_usdt_binance = obtener_tasa_usdt_binance()
-            tasa_paralelo = obtener_tasa_paralelo()
-            tasa_euro_usd = obtener_tasa_euro_usd()
-            if tasa_bcv and tasa_bcv > 0:
-                modelo.actualizar_tasas_automaticas(
-                    tasa_bcv,
-                    tasa_usdt_ves,
-                    tasa_usdt_binance,
-                    tasa_paralelo,
-                    tasa_euro_usd,
+            if not actualizar_tasas_moneda(modelo):
+                current_app.logger.warning(
+                    "La moneda %s se registró, pero no se pudieron actualizar las tasas.",
+                    nombre_moneda
                 )
+
             return jsonify({
                 "icon": "success",
                 "title": "Registrado con éxito",
@@ -134,17 +121,6 @@ def handle_request(ruta):
 
     # Obtener tasa oficial (USD -> BS) para referencia y calcular equivalencias
     tasa_bcv = obtener_tasa_bcv()
-    tasa_usdt_ves = obtener_tasa_usdt_ves()
-    tasa_usdt_binance = obtener_tasa_usdt_binance()
-    tasa_paralelo = obtener_tasa_paralelo()
-    tasa_euro_usd = obtener_tasa_euro_usd()
-    modelo.actualizar_tasas_automaticas(
-        tasa_bcv,
-        tasa_usdt_ves,
-        tasa_usdt_binance,
-        tasa_paralelo,
-        tasa_euro_usd,
-    )
     data = modelo.consultar()
 
     for moneda in data:
@@ -162,4 +138,3 @@ def handle_request(ruta):
         "monedas": data,
         "tasa_bcv": tasa_bcv
     }
-

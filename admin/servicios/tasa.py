@@ -136,3 +136,18 @@ def obtener_tasa_euro_usd():
         print("Error EUR/USD fallback Binance:", e)
 
     return 0.0
+
+
+def actualizar_tasas_moneda(modelo):
+    tasa_bcv = obtener_tasa_bcv()
+    if not tasa_bcv or tasa_bcv <= 0:
+        return False
+
+    actualizadas = modelo.actualizar_tasas_automaticas(
+        tasa_bcv=tasa_bcv,
+        tasa_usdt_ves=obtener_tasa_usdt_ves(),
+        tasa_usdt_binance=obtener_tasa_usdt_binance(),
+        tasa_paralelo=obtener_tasa_paralelo(),
+        tasa_euro_usd=obtener_tasa_euro_usd(),
+    )
+    return actualizadas > 0

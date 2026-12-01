@@ -12,7 +12,7 @@ def _nombre_archivo():
 
 
 @pytest.fixture
-def datos_pago(ready_test_database):
+def datos_pago():
     modelo = PagosModelo()
     cursor = modelo.conexion.cursor(dictionary=True)
     cursor.execute(

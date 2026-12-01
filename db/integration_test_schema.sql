@@ -436,7 +436,9 @@ INSERT INTO producto (
     status
 )
 VALUES (1, 'Producto CI', 10.00, 10, 1, 1, 1, 1)
-ON DUPLICATE KEY UPDATE status = VALUES(status);
+ON DUPLICATE KEY UPDATE
+    stock = GREATEST(stock, VALUES(stock)),
+    status = VALUES(status);
 
 INSERT INTO detalle_producto (
     fecha_vencimiento,

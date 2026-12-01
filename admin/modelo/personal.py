@@ -1,4 +1,5 @@
 from admin.config.conexion import Conexion
+from admin.config.config import DB_SEGURIDAD_NAME
 import re
 import bcrypt
 
@@ -303,7 +304,7 @@ class PersonalModelo(Conexion):
 
         try:
 
-            cursor.execute("""
+            cursor.execute(f"""
                 SELECT
                     u.cedula,
                     u.nombre_usuario,
@@ -314,8 +315,8 @@ class PersonalModelo(Conexion):
                     u.status,
                     u.cod_rol,
                     r.rol
-                FROM seguridad.usuario u
-                INNER JOIN seguridad.rol r ON r.cod_rol = u.cod_rol
+                FROM {DB_SEGURIDAD_NAME}.usuario u
+                INNER JOIN {DB_SEGURIDAD_NAME}.rol r ON r.cod_rol = u.cod_rol
                 WHERE r.rol IN ('gerente', 'empleado')
                   AND u.status IN (0, 1)
                 ORDER BY u.nombre_usuario ASC
@@ -360,8 +361,8 @@ class PersonalModelo(Conexion):
             else:
                 hashed_password = ''
 
-            cursor.execute("""
-                INSERT INTO seguridad.usuario
+            cursor.execute(f"""
+                INSERT INTO {DB_SEGURIDAD_NAME}.usuario
                 (
                     cedula,
                     nombre_usuario,
@@ -418,8 +419,8 @@ class PersonalModelo(Conexion):
 
         try:
 
-            cursor.execute("""
-                UPDATE seguridad.usuario
+            cursor.execute(f"""
+                UPDATE {DB_SEGURIDAD_NAME}.usuario
                 SET
                     nombre_usuario = %s,
                     apellido_usuario = %s,
@@ -478,8 +479,8 @@ class PersonalModelo(Conexion):
                 cursor.close()
                 return -2
 
-            cursor.execute("""
-                UPDATE seguridad.usuario
+            cursor.execute(f"""
+                UPDATE {DB_SEGURIDAD_NAME}.usuario
                 SET status = 2
                 WHERE cedula = %s
             """, (cedula,))
@@ -510,11 +511,11 @@ class PersonalModelo(Conexion):
 
         try:
 
-            cursor.execute("""
+            cursor.execute(f"""
                 SELECT 
                     cod_rol,
                     rol
-                FROM seguridad.rol
+                FROM {DB_SEGURIDAD_NAME}.rol
                 WHERE rol IN ('gerente','empleado')
             """)
 
@@ -542,9 +543,9 @@ class PersonalModelo(Conexion):
 
         try:
 
-            cursor.execute("""
+            cursor.execute(f"""
                 SELECT *
-                FROM seguridad.usuario
+                FROM {DB_SEGURIDAD_NAME}.usuario
                 WHERE cedula = %s
             """, (cedula,))
 

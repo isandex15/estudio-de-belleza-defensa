@@ -8,7 +8,7 @@ from admin.modelo.mantenimiento import MantenimientoModelo
 
 
 @pytest.fixture
-def datos_mantenimiento(ready_test_database):
+def datos_mantenimiento():
     modelo = MantenimientoModelo()
     cursor = modelo.conexion.cursor()
     cursor.execute(
