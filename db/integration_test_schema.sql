@@ -55,7 +55,7 @@ CREATE TABLE IF NOT EXISTS modulos (
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS permiso (
-    cod_permiso INT NOT NULL,
+    cod_permiso INT NOT NULL AUTO_INCREMENT,
     status TINYINT(1) NOT NULL,
     cod_modulo INT NOT NULL,
     cod_accion INT NOT NULL,
