@@ -795,7 +795,7 @@ FROM
     UNION ALL SELECT 5 
     UNION ALL SELECT 6 
 ) d 
-LEFT JOIN servicio s 
+LEFT JOIN sac.servicio s
     ON s.fecha = DATE_ADD( 
         DATE_SUB(CURDATE(), INTERVAL WEEKDAY(CURDATE()) DAY), 
         INTERVAL d.num DAY 
@@ -832,7 +832,7 @@ FROM
     UNION ALL SELECT 11, 'Noviembre' 
     UNION ALL SELECT 12, 'Diciembre' 
 ) m 
-LEFT JOIN servicio s 
+LEFT JOIN sac.servicio s
     ON MONTH(s.fecha) = m.num 
     AND YEAR(s.fecha) = YEAR(CURDATE()) 
     AND s.status = 1 
@@ -849,7 +849,7 @@ CREATE VIEW vista_reservas_por_hora AS
 SELECT 
     s.hora, 
     COUNT(s.cod_servicio) AS total_reservas 
-FROM servicio s 
+FROM sac.servicio s
 WHERE 
     s.status = 1 
     AND YEAR(s.fecha) = YEAR(CURDATE()) 
@@ -896,7 +896,7 @@ FROM
     UNION ALL SELECT 5 
     UNION ALL SELECT 6 
 ) d 
-LEFT JOIN pago p 
+LEFT JOIN sac.pago p
     ON p.fecha_pago = DATE_ADD( 
         DATE_SUB(CURDATE(), INTERVAL WEEKDAY(CURDATE()) DAY), 
         INTERVAL d.num DAY 
@@ -933,7 +933,7 @@ FROM
     UNION ALL SELECT 11, 'Noviembre' 
     UNION ALL SELECT 12, 'Diciembre' 
 ) m 
-LEFT JOIN pago p 
+LEFT JOIN sac.pago p
     ON MONTH(p.fecha_pago) = m.num 
     AND YEAR(p.fecha_pago) = YEAR(CURDATE()) 
     AND p.status = 1 
@@ -949,7 +949,7 @@ DROP VIEW IF EXISTS vista_total_reservas_activas;
 CREATE VIEW vista_total_reservas_activas AS 
 SELECT 
     COUNT(*) AS total_reservas_activas 
-FROM servicio 
+FROM sac.servicio
 WHERE 
     status = 1 
     AND YEAR(fecha) = YEAR(CURDATE()); 
