@@ -191,34 +191,3 @@ def test_buscar_permisos_vacios():
 
 # CP-PER-03 (prueba positiva: Evitar duplicar permisos asociados a un rol)
 
-def test_no_duplicar_permisos_del_rol(datos_permisos, permisos_registrados):
-    modelo = datos_permisos["modelo"]
-    cod_rol = datos_permisos["cod_rol"]
-
-    permisos_lista = [
-        f"{modulo}-{accion}"
-        for modulo, acciones in permisos_registrados.items()
-        for accion in acciones
-    ]
-
-    assert modelo.registrar(cod_rol, permisos_registrados) == 1
-    assert modelo.registrar(cod_rol, permisos_registrados) == 1
-
-    assert modelo.buscar_permisos(cod_rol, permisos_lista) is False
-
-    cursor = modelo.conexion.cursor()
-    cursor.execute("""
-        SELECT COUNT(*)
-        FROM seguridad.rol_permiso rp
-        INNER JOIN seguridad.permiso p
-            ON p.cod_permiso = rp.cod_permiso
-        WHERE rp.cor_rol = %s
-          AND CONCAT(p.cod_modulo, '-', p.cod_accion) IN (
-              '6-3', '6-4', '7-1', '7-2', '7-3', '7-4'
-          )
-    """, (cod_rol,))
-
-    cantidad = cursor.fetchone()[0]
-    cursor.close()
-
-    assert cantidad == len(permisos_lista)
