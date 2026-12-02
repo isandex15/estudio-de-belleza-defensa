@@ -47,6 +47,27 @@ try:
     )
     if cursor.rowcount != 1:
         raise RuntimeError(f"No existe el usuario de prueba {cedula} en la base CI.")
+
+    cursor.execute(
+        "SELECT 1 FROM empresa WHERE nombre = %s LIMIT 1",
+        ("estudio",),
+    )
+    if cursor.fetchone() is None:
+        cursor.execute(
+            """
+            INSERT INTO empresa
+                (nombre, direccion, telefono, email, descripcion_empresa, logo)
+            VALUES (%s, %s, %s, %s, %s, NULL)
+            """,
+            (
+                "estudio",
+                "Direccion inicial CI",
+                "04120000000",
+                "empresa-ci@example.test",
+                "Empresa de prueba para CI",
+            ),
+        )
+
     connection.commit()
     cursor.close()
 finally:
