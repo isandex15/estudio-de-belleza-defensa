@@ -90,6 +90,15 @@ jobs:
             --env-var "categoria_url=http://127.0.0.1:5000/admin?ruta=categoria" \
             --env-var "promo_url=http://127.0.0.1:5000/admin?ruta=promocion" \
             --env-var "proveedor_url=http://127.0.0.1:5000/admin?ruta=proveedor" \
+            --env-var "cliente_url=http://127.0.0.1:5000/admin?ruta=cliente" \
+            --env-var "empresa_url=http://127.0.0.1:5000/admin?ruta=empresa" \
+            --env-var "especialista_url=http://127.0.0.1:5000/admin?ruta=especialidad" \
+            --env-var "reservas_url=http://127.0.0.1:5000/admin?ruta=inicio" \
+            --env-var "usuarios_url=http://127.0.0.1:5000/admin?ruta=usuarios" \
+            --env-var "unidad_url=http://127.0.0.1:5000/admin?ruta=unidad" \
+            --env-var "unidadmedida_url=http://127.0.0.1:5000/admin?ruta=unidadmedida" \
+            --env-var "presentacion_url=http://127.0.0.1:5000/admin?ruta=presentacion" \
+            --env-var "rol_url=http://127.0.0.1:5000/admin?ruta=rol" \
             --reporters cli,junit \
             --reporter-junit-export postman-report/newman.xml
 
