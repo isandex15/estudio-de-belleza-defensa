@@ -1,112 +1,3459 @@
-name: Postman
-
-on:
-  workflow_call:
-  workflow_dispatch:
-
-permissions:
-  contents: read
-
-jobs:
-  postman:
-    name: Colección Postman
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    env:
-      DB_HOST: 127.0.0.1
-      DB_USER: root
-      DB_PASS: postman-ci-password
-      DB_NAME: sac
-      LOCUST_CEDULA: "4723317"
-
-    services:
-      mysql:
-        image: mysql:8.0
-        env:
-          MYSQL_ROOT_PASSWORD: postman-ci-password
-          MYSQL_ROOT_HOST: "%"
-          MYSQL_DATABASE: sac
-        ports:
-          - 3306:3306
-        options: >-
-          --health-cmd="mysqladmin ping --host=127.0.0.1 --user=root --password=$$MYSQL_ROOT_PASSWORD --silent"
-          --health-interval=10s --health-timeout=5s --health-retries=10
-
-    steps:
-      - name: Descargar código
-        uses: actions/checkout@v4
-
-      - name: Configurar Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Instalar dependencias de la aplicación
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes default-mysql-client
-          python -m pip install --upgrade pip
-          python -m pip install Flask mysql-connector-python python-dotenv requests bcrypt captcha reportlab openpyxl
-
-      - name: Inicializar base de pruebas
-        run: |
-          mysql --host="$DB_HOST" --user="$DB_USER" --password="$DB_PASS" < db/integration_test_schema.sql
-          mysql --host="$DB_HOST" --user="$DB_USER" --password="$DB_PASS" < db/procedimientoscompras.sql
-          python locust/seed_ci.py
-
-      - name: Configurar Node.js y Newman
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-
-      - name: Instalar Newman
-        run: npm install --global newman
-
-      - name: Ejecutar colección Postman
-        run: |
-          mkdir -p postman-report
-          python run_playwright_server.py > postman-report/server.log 2>&1 &
-          SERVER_PID=$!
-          trap 'kill "$SERVER_PID" 2>/dev/null || true; wait "$SERVER_PID" 2>/dev/null || true' EXIT
-
-          for attempt in $(seq 1 30); do
-            if curl --fail --silent http://127.0.0.1:5000/ > /dev/null; then
-              break
-            fi
-            sleep 1
-          done
-          curl --fail --silent http://127.0.0.1:5000/ > /dev/null
-
-          newman run "postman/collections/pruebas backend.postman_collection.json" \
-            --env-var "base_url=http://127.0.0.1:5000/admin?ruta=login" \
-            --env-var "cedula=$LOCUST_CEDULA" \
-            --env-var "password=$LOCUST_PASSWORD" \
-            --env-var "captcha_respuesta=AB12CD" \
-            --env-var "tiposervicio_url=http://127.0.0.1:5000/admin?ruta=tiposervicio" \
-            --env-var "compra_url=http://127.0.0.1:5000/admin?ruta=compra" \
-            --env-var "producto_url=http://127.0.0.1:5000/admin?ruta=producto" \
-            --env-var "tipoproducto_url=http://127.0.0.1:5000/admin?ruta=tipoproducto" \
-            --env-var "marca_url=http://127.0.0.1:5000/admin?ruta=marca" \
-            --env-var "categoria_url=http://127.0.0.1:5000/admin?ruta=categoria" \
-            --env-var "promo_url=http://127.0.0.1:5000/admin?ruta=promocion" \
-            --env-var "proveedor_url=http://127.0.0.1:5000/admin?ruta=proveedor" \
-            --env-var "cliente_url=http://127.0.0.1:5000/admin?ruta=cliente" \
-            --env-var "empresa_url=http://127.0.0.1:5000/admin?ruta=empresa" \
-            --env-var "especialista_url=http://127.0.0.1:5000/admin?ruta=especialidad" \
-            --env-var "reservas_url=http://127.0.0.1:5000/admin?ruta=inicio" \
-            --env-var "reserva_url=http://127.0.0.1:5000/admin?ruta=reserva" \
-            --env-var "usuarios_url=http://127.0.0.1:5000/admin?ruta=usuarios" \
-            --env-var "unidad_url=http://127.0.0.1:5000/admin?ruta=unidad" \
-            --env-var "unidadmedida_url=http://127.0.0.1:5000/admin?ruta=unidadmedida" \
-            --env-var "presentacion_url=http://127.0.0.1:5000/admin?ruta=presentacion" \
-            --env-var "rol_url=http://127.0.0.1:5000/admin?ruta=rol" \
-            --reporters cli,junit \
-            --reporter-junit-export postman-report/newman.xml
-
-      - name: Guardar reportes de Postman
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: reporte-postman
-          path: postman-report/
-          if-no-files-found: ignore
+{
+  "info": {
+    "_postman_id": "eb882b59-6b55-4a00-ac14-80b3656e9051",
+    "name": "pruebas backend",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "60364502",
+    "_collection_link": "https://go.postman.co/collection/60364502-eb882b59-6b55-4a00-ac14-80b3656e9051?source=collection_link"
+  },
+  "item": [
+    {
+      "name": "login",
+      "item": [
+        {
+          "name": "generar captcha",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Respuesta JSON\", () => {\r\n  pm.response.to.be.json;\r\n});\r\n\r\npm.test(\"Estado correcto se genero el captcha\", () => {\r\n  pm.response.to.have.status(200);\r\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "generar_captcha",
+                  "value": "1"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}",
+              "host": [
+                "{{base_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "verificar captcha",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Respuesta JSON\", () => {\r\n  pm.response.to.be.json;\r\n});\r\n\r\npm.test(\"Estado correcto se verifico el captcha\", () => {\r\n  pm.response.to.have.status(200);\r\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "respuesta",
+                  "value": "{{captcha_respuesta}}"
+                },
+                {
+                  "key": "verificar_captcha",
+                  "value": "1"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}",
+              "host": [
+                "{{base_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "iniciar sesion",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Respuesta JSON\", () => {\r\n  pm.response.to.be.json;\r\n});\r\n\r\npm.test(\"Estado correcto se inicio sesion\", () => {\r\n  pm.response.to.have.status(200);\r\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "login",
+                  "value": "1"
+                },
+                {
+                  "key": "cedula",
+                  "value": "{{cedula}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}",
+              "host": [
+                "{{base_url}}"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "tipo servicio",
+      "item": [
+        {
+          "name": "registrar tipo de servicio",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Respuesta JSON\", () => {\r\n  pm.response.to.be.json;\r\n});\r\n\r\npm.test(\"Estado correcto se registro el tipo de servicio\", () => {\r\n  pm.response.to.have.status(200);\r\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "registrar",
+                  "value": "1"
+                },
+                {
+                  "key": "nombre_servicio",
+                  "value": "hola"
+                },
+                {
+                  "key": "cod_tipo-servicio",
+                  "value": "18"
+                },
+                {
+                  "key": "precio",
+                  "value": "1216"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tiposervicio_url}}",
+              "host": [
+                "{{tiposervicio_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "editar tipo de servicio",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Respuesta JSON\", () => {\r\n  pm.response.to.be.json;\r\n});\r\n\r\npm.test(\"Estado correcto se edito el tipo de servicio\", () => {\r\n  pm.response.to.have.status(200);\r\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "actualizar",
+                  "value": "1"
+                },
+                {
+                  "key": "cod_tipo-servicio",
+                  "value": "18"
+                },
+                {
+                  "key": "nombre_servicio",
+                  "value": "hol"
+                },
+                {
+                  "key": "precio",
+                  "value": "1216"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tiposervicio_url}}",
+              "host": [
+                "{{tiposervicio_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "eliminar tipo de servicio",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Respuesta JSON\", () => {\n  pm.response.to.be.json;\n});\n\npm.test(\"Estado correcto se elimino el tipo de servicio\", () => {\n  pm.response.to.have.status(200);\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "eliminar",
+                  "value": "1"
+                },
+                {
+                  "key": "cod_tipo-servicio",
+                  "value": "18"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tiposervicio_url}}",
+              "host": [
+                "{{tiposervicio_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "ruta tipo de servicio",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "\r\n\r\npm.test(\"Estado correcto se consulto el tipo de servicio\", () => {\r\n  pm.response.to.have.status(200);\r\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{tiposervicio_url}}",
+              "host": [
+                "{{tiposervicio_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "buscar tipo de servicio",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Respuesta Json\", () => {\r\n    pm.response.to.be.json;\r\n});\r\n\r\npm.test(\"estado de busqueda correcto\", ()=>{\r\n    pm.response.to.have.status(200);\r\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "buscar",
+                  "value": "1"
+                },
+                {
+                  "key": "resultado",
+                  "value": "hola"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tiposervicio_url}}",
+              "host": [
+                "{{tiposervicio_url}}"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "compra",
+      "item": [
+        {
+          "name": "registrar compra",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Respuesta JSON\", () => {\r\n  pm.response.to.be.json;\r\n});\r\n\r\npm.test(\"Estado correcto se verifico el endpoint de registrar compra\", () => {\r\n  pm.response.to.have.status(200);\r\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "registrar",
+                  "value": "1"
+                },
+                {
+                  "key": "total",
+                  "value": "12"
+                },
+                {
+                  "key": "cod_proveedor",
+                  "value": "2"
+                },
+                {
+                  "key": "productos",
+                  "value": "[{\"cod_producto\":8,\"cantidad\":2,\"precio\":5}]"
+                },
+                {
+                  "key": "cod_compra",
+                  "value": "39"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{compra_url}}",
+              "host": [
+                "{{compra_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "cosultar compra",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "\r\npm.test(\"Estado correcto se consulto la compra\", () => {\r\n  pm.response.to.have.status(200);\r\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": []
+            },
+            "url": {
+              "raw": "{{compra_url}}",
+              "host": [
+                "{{compra_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "eliminar compra",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Respuesta Json\", ()=>{\r\n    pm.response.to.be.json;\r\n});\r\n\r\npm.test(\"Estado de eliminar compra correcto\", () =>{\r\n    pm.response.to.have.status(200);\r\n})"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "eliminar",
+                  "value": "1"
+                },
+                {
+                  "key": "cod_compra",
+                  "value": "37653"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{compra_url}}",
+              "host": [
+                "{{compra_url}}"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "producto",
+      "item": [
+        {
+          "name": "consultar producto",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado de la consulta de compra correcto\", () => {\r\n    pm.response.to.have.status(200);\r\n})"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{producto_url}}",
+              "host": [
+                "{{producto_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "registrar producto",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "registrar",
+                  "value": "1"
+                },
+                {
+                  "key": "nombre_producto",
+                  "value": "jabon"
+                },
+                {
+                  "key": "precio_producto",
+                  "value": "15"
+                },
+                {
+                  "key": "stock",
+                  "value": "7"
+                },
+                {
+                  "key": "cod_produto",
+                  "value": "15"
+                },
+                {
+                  "key": "cod_categoria",
+                  "value": "4"
+                },
+                {
+                  "key": "cod_marca",
+                  "value": "4"
+                },
+                {
+                  "key": "cod_unidad",
+                  "value": "7"
+                },
+                {
+                  "key": "cod_tipo_producto",
+                  "value": "3"
+                },
+                {
+                  "key": "fecha_vencimiento",
+                  "value": "2027-11-26"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{producto_url}}",
+              "host": [
+                "{{producto_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "buscar producto",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Respuesta Json\", ()=>{\r\n    pm.response.to.be.json;\r\n});\r\n\r\npm.test(\"estado de la busqueda correcto\", ()=>{\r\n    pm.response.to.have.status(200);\r\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "buscar",
+                  "value": "1"
+                },
+                {
+                  "key": "resultado",
+                  "value": "crema"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{producto_url}}",
+              "host": [
+                "{{producto_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "eliminar producto",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Respuesta de Json\", ()=>{\r\n    pm.response.to.be.json;\r\n});\r\n\r\npm.test(\"estado de elimar producto correcto\", ()=>{\r\n    pm.response.to.have.status(200);\r\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "eliminar",
+                  "value": "1"
+                },
+                {
+                  "key": "cod_producto",
+                  "value": "14"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{producto_url}}",
+              "host": [
+                "{{producto_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Editar producto",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Respuesta Json\", ()=>{\r\n    pm.response.to.be.json;\r\n});\r\n\r\npm.test(\"Estado de editar producto correcto\", ()=>{\r\n    pm.response.to.have.status(200);\r\n    });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "actualizar",
+                  "value": "1"
+                },
+                {
+                  "key": "cod_compra",
+                  "value": "14"
+                },
+                {
+                  "key": "cod_categoria",
+                  "value": "4"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{producto_url}}",
+              "host": [
+                "{{producto_url}}"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "tipo producto",
+      "item": [
+        {
+          "name": "registrar tipo producto",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Respuesta json\", ()=>{\r\n    pm.response.to.be.json;\r\n});\r\n\r\npm.test(\"Estado de registrar tipo de producto correcto\", ()=>{\r\n    pm.response.to.have.status(200);\r\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "registrar",
+                  "value": "1"
+                },
+                {
+                  "key": "nombre_tipo_producto",
+                  "value": "barnis"
+                },
+                {
+                  "key": "cod_tipo_producto",
+                  "value": "4"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tipoproducto_url}}",
+              "host": [
+                "{{tipoproducto_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "consultar tipo de producto",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado de la consulta de tipo de porducto correcto\", ()=>{\r\n    pm.response.to.have.status(200);\r\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{tipoproducto_url}}",
+              "host": [
+                "{{tipoproducto_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "buscar tipo de producto",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Respuesta json\", ()=>{\r\n    pm.response.to.be.json;\r\n});\r\n\r\npm.test(\"estado de la busqueda de tipo de producto correcto\", ()=>{\r\n    pm.response.to.have.status(200);\r\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "buscar",
+                  "value": "1"
+                },
+                {
+                  "key": "resultado",
+                  "value": "barnis"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tipoproducto_url}}",
+              "host": [
+                "{{tipoproducto_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "editar tipo de producto",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Respuesta json\", ()=>{\r\n    pm.response.to.be.json;\r\n});\r\n\r\npm.test(\"estado de actualizar tipo de producto correcto\",()=>{\r\n    pm.response.to.have.status(200);\r\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "actualizar",
+                  "value": "1"
+                },
+                {
+                  "key": "nombre_tipo_producto",
+                  "value": "varnis"
+                },
+                {
+                  "key": "cod_tipo_producto",
+                  "value": "4"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tipoproducto_url}}",
+              "host": [
+                "{{tipoproducto_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "eliminar tipo de producto",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Respuesta json\", ()=>{\r\n    pm.response.to.be.json;\r\n});\r\n\r\npm.test(\"Estado de elimar tipo de producto correcto\", ()=>{\r\n    pm.response.to.have.status(200);\r\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "eliminar",
+                  "value": "1"
+                },
+                {
+                  "key": "cod_tipo_producto",
+                  "value": "4"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tipoproducto_url}}",
+              "host": [
+                "{{tipoproducto_url}}"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "marca",
+      "item": [
+        {
+          "name": "consultar marca",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"estado de la consulta de marca correcto\", ()=>{\r\n    pm.response.to.have.status(200);\r\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{marca_url}}",
+              "host": [
+                "{{marca_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "registrar marca",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Respuesta json\", ()=>{\r\n    pm.response.to.be.json;\r\n});\r\n\r\npm.test(\"estado de regitrar marcca correcto\",()=>{\r\n    pm.response.to.have.status(200);\r\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "registrar",
+                  "value": "1"
+                },
+                {
+                  "key": "nombre_marca",
+                  "value": "Head and shouelder"
+                },
+                {
+                  "key": "cod_marca",
+                  "value": "6"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{marca_url}}",
+              "host": [
+                "{{marca_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "buscar marca",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Respuesta json\", ()=>{\r\n    pm.response.to.be.json;\r\n});\r\n\r\npm.test(\"estado de buscar marca correcto\",()=>{\r\n    pm.response.to.have.status(200);\r\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "buscar",
+                  "value": "1"
+                },
+                {
+                  "key": "resultado",
+                  "value": "pantene"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{marca_url}}",
+              "host": [
+                "{{marca_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "editar marca",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Respuesta json\", ()=>{\r\n    pm.response.to.be.json;\r\n});\r\n\r\npm.test(\"estado de actualizar marca correcto\",()=>{\r\n    pm.response.to.have.status(200);\r\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "actualizar",
+                  "value": "1"
+                },
+                {
+                  "key": "nombre_marca",
+                  "value": "head"
+                },
+                {
+                  "key": "cod_marca",
+                  "value": "6"
+                },
+                {
+                  "key": "status",
+                  "value": "1"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{marca_url}}",
+              "host": [
+                "{{marca_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "eliminar marca",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Respuesta json\", ()=>{\r\n    pm.response.to.be.json;\r\n});\r\n\r\npm.test(\"estado de elimar marca correcto\",()=>{\r\n    pm.response.to.have.status(200);\r\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "eliminar",
+                  "value": "1"
+                },
+                {
+                  "key": "cod_marca",
+                  "value": "6"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{marca_url}}",
+              "host": [
+                "{{marca_url}}"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "categoria",
+      "item": [
+        {
+          "name": "consultar categoria",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "\r\n\r\npm.test(\"estado de consultar categoria correcto\",()=>{\r\n    pm.response.to.have.status(200);\r\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": []
+            },
+            "url": {
+              "raw": "{{categoria_url}}",
+              "host": [
+                "{{categoria_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "buscar categoria",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Respuesta json\", ()=>{\r\n    pm.response.to.be.json;\r\n});\r\n\r\npm.test(\"estado de buscar categoria correcto\",()=>{\r\n    pm.response.to.have.status(200);\r\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "buscar",
+                  "value": "1"
+                },
+                {
+                  "key": "resultado",
+                  "value": "pelo"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{categoria_url}}",
+              "host": [
+                "{{categoria_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "registrar categoria",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Respuesta json\", ()=>{\r\n    pm.response.to.be.json;\r\n});\r\n\r\npm.test(\"estado de registrar categoria correcto\",()=>{\r\n    pm.response.to.have.status(200);\r\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "registrar",
+                  "value": "1"
+                },
+                {
+                  "key": "cod_categoria",
+                  "value": "10"
+                },
+                {
+                  "key": "nombre_categoria",
+                  "value": "facial"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{categoria_url}}",
+              "host": [
+                "{{categoria_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "editar categoria",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Respuesta json\", ()=>{\r\n    pm.response.to.be.json;\r\n});\r\n\r\npm.test(\"estado de estado de categoria correcto\",()=>{\r\n    pm.response.to.have.status(200);\r\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "actualizar",
+                  "value": "1"
+                },
+                {
+                  "key": "nombre_categoria",
+                  "value": "cabello"
+                },
+                {
+                  "key": "cod_categoria",
+                  "value": "4"
+                },
+                {
+                  "key": "status",
+                  "value": "1"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{categoria_url}}",
+              "host": [
+                "{{categoria_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "eliminar categoria",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Respuesta json\", ()=>{\r\n    pm.response.to.be.json;\r\n});\r\n\r\npm.test(\"estado de eliminar categoria correcto\",()=>{\r\n    pm.response.to.have.status(200);\r\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "eliminar",
+                  "value": "1"
+                },
+                {
+                  "key": "cod_categoria",
+                  "value": "4"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{categoria_url}}",
+              "host": [
+                "{{categoria_url}}"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "promocion",
+      "item": [
+        {
+          "name": "consultar promocion",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "\r\n\r\npm.test(\"estado de cosultar promocion correcto\",()=>{\r\n    pm.response.to.have.status(200);\r\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{promo_url}}",
+              "host": [
+                "{{promo_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "buscar promocion",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Respuesta json\", ()=>{\r\n    pm.response.to.be.json;\r\n});\r\n\r\npm.test(\"estado de buscar promocion correcto\",()=>{\r\n    pm.response.to.have.status(200);\r\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "buscar",
+                  "value": "1"
+                },
+                {
+                  "key": "resultado",
+                  "value": "septiembre promo"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{promo_url}}",
+              "host": [
+                "{{promo_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "registrar promocion",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Respuesta json\", ()=>{\r\n    pm.response.to.be.json;\r\n});\r\n\r\npm.test(\"estado de registrar promocion correcto\",()=>{\r\n    pm.response.to.have.status(200);\r\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "registrar",
+                  "value": "1"
+                },
+                {
+                  "key": "nombre_promo",
+                  "value": "descuento"
+                },
+                {
+                  "key": "descripcion_promo",
+                  "value": "descuento"
+                },
+                {
+                  "key": "inicio_promo",
+                  "value": "2026-11-26"
+                },
+                {
+                  "key": "fin_promo",
+                  "value": "2026-11-27"
+                },
+                {
+                  "key": "descuento",
+                  "value": "20"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{promo_url}}",
+              "host": [
+                "{{promo_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "editar promo",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Respuesta json\", ()=>{\r\n    pm.response.to.be.json;\r\n});\r\n\r\npm.test(\"estado de editar promocion correcto\",()=>{\r\n    pm.response.to.have.status(200);\r\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "actualizar",
+                  "value": "1"
+                },
+                {
+                  "key": "nombre_promo",
+                  "value": "descuentoo"
+                },
+                {
+                  "key": "cod_promo",
+                  "value": "1"
+                },
+                {
+                  "key": "descuento",
+                  "value": "10"
+                },
+                {
+                  "key": "inicio_promo",
+                  "value": "2026-11-27"
+                },
+                {
+                  "key": "fin_promo",
+                  "value": "2026-11-28"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{promo_url}}",
+              "host": [
+                "{{promo_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "eliminar promocion",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Respuesta json\", ()=>{\r\n    pm.response.to.be.json;\r\n});\r\n\r\npm.test(\"estado de eliminar promocion correcto\",()=>{\r\n    pm.response.to.have.status(200);\r\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "eliminar",
+                  "value": "1"
+                },
+                {
+                  "key": "cod_promo",
+                  "value": "1"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{promo_url}}",
+              "host": [
+                "{{promo_url}}"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "cliente",
+      "item": [
+        {
+          "name": "Registrar cliente",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Respuesta JSON\", function () {",
+                  "    pm.response.to.be.json;",
+                  "});",
+                  "",
+                  "pm.test(\"Estado correcto: se verificó el endpoint de registrar cliente\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "registrar",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "cedula",
+                  "value": "31657345",
+                  "type": "text"
+                },
+                {
+                  "key": "nombre_usuario",
+                  "value": "key",
+                  "type": "text"
+                },
+                {
+                  "key": "apellido_usuario",
+                  "value": "garcia",
+                  "type": "text"
+                },
+                {
+                  "key": "telefono",
+                  "value": "04126753423",
+                  "type": "text"
+                },
+                {
+                  "key": "direccion",
+                  "value": "lara",
+                  "type": "text"
+                },
+                {
+                  "key": "correo",
+                  "value": "key@gmail.com",
+                  "type": "text"
+                },
+                {
+                  "key": "cod_rol",
+                  "value": "3",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{cliente_url}}",
+              "host": [
+                "{{cliente_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Eliminar cliente",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Respuesta JSON\", function () {",
+                  "    pm.response.to.be.json;",
+                  "});",
+                  "",
+                  "pm.test(\"Estado correcto: se verificó el endpoint de eliminar cliente\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "eliminar",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "cedula",
+                  "value": "31657345",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{cliente_url}}",
+              "host": [
+                "{{cliente_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Editar cliente",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Respuesta JSON\", function () {",
+                  "    pm.response.to.be.json;",
+                  "});",
+                  "",
+                  "pm.test(\"Estado correcto: se verificó el endpoint de editar cliente\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "actualizar",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "cedula",
+                  "value": "31657345",
+                  "type": "text"
+                },
+                {
+                  "key": "nombre_usuario",
+                  "value": "keylis",
+                  "type": "text"
+                },
+                {
+                  "key": "apellido_usuario",
+                  "value": "garcia",
+                  "type": "text"
+                },
+                {
+                  "key": "telefono",
+                  "value": "04126753421",
+                  "type": "text"
+                },
+                {
+                  "key": "direccion",
+                  "value": "laraaaa",
+                  "type": "text"
+                },
+                {
+                  "key": "correo",
+                  "value": "key@gmail.com",
+                  "type": "text"
+                },
+                {
+                  "key": "cod_rol",
+                  "value": "3",
+                  "type": "text"
+                },
+                {
+                  "key": "stado",
+                  "value": "0",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{cliente_url}}",
+              "host": [
+                "{{cliente_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Consultar clientes",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado correcto: se consultó el cliente\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{cliente_url}}",
+              "host": [
+                "{{cliente_url}}"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "empresa",
+      "item": [
+        {
+          "name": "Editar empresa",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Respuesta de JSON\", function () {",
+                  "    pm.response.to.be.json;",
+                  "});",
+                  "",
+                  "pm.test(\"Estado correcto de editar empresa\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "actualizar",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "nombre",
+                  "value": "estudio",
+                  "type": "text"
+                },
+                {
+                  "key": "direccion",
+                  "value": "barquisimeto",
+                  "type": "text"
+                },
+                {
+                  "key": "email",
+                  "value": "estu@gmail.com",
+                  "type": "text"
+                },
+                {
+                  "key": "telefono",
+                  "value": "06234556",
+                  "type": "text"
+                },
+                {
+                  "key": "descripcion_empresa",
+                  "value": "amor",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{empresa_url}}",
+              "host": [
+                "{{empresa_url}}"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "especialista",
+      "item": [
+        {
+          "name": "Registrar especialista",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Respuesta de JSON\", function () {",
+                  "    pm.response.to.be.json;",
+                  "});",
+                  "",
+                  "pm.test(\"Estado correcto de registrar especialista\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "registrar",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "cedula",
+                  "value": "76456336 ",
+                  "type": "text"
+                },
+                {
+                  "key": "especialista",
+                  "value": "ayudante",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{especialista_url}}",
+              "host": [
+                "{{especialista_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Eliminar especialista",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Respuesta de JSON\", function () {",
+                  "    pm.response.to.be.json;",
+                  "});",
+                  "",
+                  "pm.test(\"Estado correcto de eliminar especialista\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "eliminar",
+                  "value": "eliminado_fisico",
+                  "type": "text"
+                },
+                {
+                  "key": "cedula_especialista",
+                  "value": "76456336",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{especialista_url}}",
+              "host": [
+                "{{especialista_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Consultar especialistas",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"Estado correcto de consultar especialistas\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{especialista_url}}",
+              "host": [
+                "{{especialista_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Editar especialista",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Respuesta JSON\", function () {",
+                  "    pm.response.to.be.json;",
+                  "});",
+                  "",
+                  "pm.test(\"Estado correcto de editar\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "actualizar",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "cedula",
+                  "value": "76456336",
+                  "type": "text"
+                },
+                {
+                  "key": "especialista",
+                  "value": "ayudante",
+                  "type": "text"
+                },
+                {
+                  "key": "status",
+                  "value": "0",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{especialista_url}}",
+              "host": [
+                "{{especialista_url}}"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "reservas",
+      "item": [
+        {
+          "name": "consultar",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Estado correcto se consulto de reserva \", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{reserva_url}}",
+              "host": [
+                "{{reserva_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "consultar_inicio",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Estado correcto se consulto de reserva inicio\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{reservas_url}}",
+              "host": [
+                "{{reservas_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "registrar",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"respuesta JSON\", () => {",
+                  "    pm.response.to.be.json;",
+                  "});",
+                  "",
+                  "pm.test(\"estado corecto de registar reserva\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "registrar",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "cedula",
+                  "value": "3196486",
+                  "type": "text"
+                },
+                {
+                  "key": "fecha",
+                  "value": "2026-11-25",
+                  "type": "text"
+                },
+                {
+                  "key": "hora",
+                  "value": "09:00 am",
+                  "type": "text"
+                },
+                {
+                  "key": "cedula_especialista",
+                  "value": "3123446",
+                  "type": "text"
+                },
+                {
+                  "key": "servicio[]",
+                  "value": "4",
+                  "type": "text"
+                },
+                {
+                  "key": "producto[]",
+                  "value": "8",
+                  "type": "text"
+                },
+                {
+                  "key": "cantidad_producto[8]",
+                  "value": "3",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{reservas_url}}",
+              "host": [
+                "{{reservas_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "cancelar",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"respuesta JSON\", () => {",
+                  "    pm.response.to.be.json;",
+                  "});",
+                  "",
+                  "pm.test(\"estado corecto de cancelar  reserva\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "eliminar",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "cod_servicio",
+                  "value": "91",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{reserva_url}}",
+              "host": [
+                "{{reserva_url}}"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "usuarios",
+      "item": [
+        {
+          "name": "registrar",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"respuesta de JSON\", () => {",
+                  "    pm.response.to.be.json;",
+                  "});",
+                  "",
+                  "pm.test(\"Status  corecto de registar\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "registrar",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "cedula",
+                  "value": "16641208",
+                  "type": "text"
+                },
+                {
+                  "key": "nombre_usuario",
+                  "value": "katalella",
+                  "type": "text"
+                },
+                {
+                  "key": "apellido_usuario",
+                  "value": "lopes",
+                  "type": "text"
+                },
+                {
+                  "key": "telefono",
+                  "value": "436675645",
+                  "type": "text"
+                },
+                {
+                  "key": "direccion",
+                  "value": "barquisimeto",
+                  "type": "text"
+                },
+                {
+                  "key": "correo",
+                  "value": "amor@gmail.com",
+                  "type": "text"
+                },
+                {
+                  "key": "cod_rol",
+                  "value": "2",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "adty231",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{usuarios_url}}",
+              "host": [
+                "{{usuarios_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "editar",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"respuesta JSON\", () => {",
+                  "    pm.response.to.be.json;",
+                  "});",
+                  "",
+                  "pm.test(\"status de ediatar usuarios\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "actualizar",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "cedula",
+                  "value": "16641208",
+                  "type": "text"
+                },
+                {
+                  "key": "nombre_usuario",
+                  "value": "akmastra",
+                  "type": "text"
+                },
+                {
+                  "key": "apellido_usuario",
+                  "value": "torreakva",
+                  "type": "text"
+                },
+                {
+                  "key": "cod_rol",
+                  "value": "2",
+                  "type": "text"
+                },
+                {
+                  "key": "status",
+                  "value": "1",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{usuarios_url}}",
+              "host": [
+                "{{usuarios_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "consultar",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Estado correcto se consulto del usuario\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{usuarios_url}}",
+              "host": [
+                "{{usuarios_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "eliminar",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"respuesta JSON\", () => {",
+                  "    pm.response.to.be.json;",
+                  "});",
+                  "",
+                  "pm.test(\"status de eliminar usuarios\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "eliminar",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "cedula",
+                  "value": "16641208",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{usuarios_url}}",
+              "host": [
+                "{{usuarios_url}}"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "unidad",
+      "item": [
+        {
+          "name": "registrar",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"respuesta de JSON\", () => {",
+                  "    pm.response.to.be.json;",
+                  "});",
+                  "",
+                  "pm.test(\"status corecto de registar unidad \", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "registrar",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "nombre_unidad",
+                  "value": "5",
+                  "type": "text"
+                },
+                {
+                  "key": "cod_presentacion",
+                  "value": "11",
+                  "type": "text"
+                },
+                {
+                  "key": "cod_medida",
+                  "value": "11",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{unidad_url}}",
+              "host": [
+                "{{unidad_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "editar",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"respuesta JSON\", () => {",
+                  "    pm.response.to.be.json;",
+                  "});",
+                  "",
+                  "pm.test(\"status de ediatr unidad\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "actualizar",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "cod_unidad",
+                  "value": "7",
+                  "type": "text"
+                },
+                {
+                  "key": "nombre_unidad",
+                  "value": "8",
+                  "type": "text"
+                },
+                {
+                  "key": "cod_presentacion",
+                  "value": "10",
+                  "type": "text"
+                },
+                {
+                  "key": "cod_medida",
+                  "value": "8",
+                  "type": "text"
+                },
+                {
+                  "key": "status",
+                  "value": "0",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{unidad_url}}",
+              "host": [
+                "{{unidad_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "consultar",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "pm.test(\"estado corecto de consultar\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{unidad_url}}",
+              "host": [
+                "{{unidad_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "eliminar",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"respuesta de JSON \", () => {",
+                  "    pm.response.to.be.json;",
+                  "});",
+                  "",
+                  "pm.test(\"estado corecto del eliminar\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "eliminar",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "cod_unidad",
+                  "value": "7",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{unidad_url}}",
+              "host": [
+                "{{unidad_url}}"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "proveedor",
+      "item": [
+        {
+          "name": "cosultar proveedor",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado de consultar proveedor correcto\",()=>{\r\n    pm.response.to.have.status(200);\r\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": []
+            },
+            "url": {
+              "raw": "{{proveedor_url}}",
+              "host": [
+                "{{proveedor_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "buscar proveedor",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Respuesta json\",()=>{\r\n    pm.response.to.be.json;\r\n});\r\n\r\npm.test(\"estado de buscar proveedor correcto\",()=>{\r\n    pm.response.to.have.status(200);\r\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "buscar",
+                  "value": "1"
+                },
+                {
+                  "key": "resultado",
+                  "value": "566788"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{proveedor_url}}",
+              "host": [
+                "{{proveedor_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "registrar proveedor",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Respuesta json\",()=>{\r\n    pm.response.to.be.json;\r\n});\r\n\r\npm.test(\"estado de registrar proveedor correcto\",()=>{\r\n    pm.response.to.have.status(200);\r\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "registrar",
+                  "value": "1"
+                },
+                {
+                  "key": "cedula",
+                  "value": "0974314"
+                },
+                {
+                  "key": "nombre",
+                  "value": "juan"
+                },
+                {
+                  "key": "apellido",
+                  "value": "suarez"
+                },
+                {
+                  "key": "rif",
+                  "value": "j30674823"
+                },
+                {
+                  "key": "telefono",
+                  "value": "04123338821"
+                },
+                {
+                  "key": "correo",
+                  "value": "juan@gmail.com"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{proveedor_url}}",
+              "host": [
+                "{{proveedor_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "editar proveedor",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Respuesta json\",()=>{\r\n    pm.response.to.be.json;\r\n});\r\n\r\npm.test(\"estado de actualizar proveedor correcto\",()=>{\r\n    pm.response.to.have.status(200);\r\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "actualizar",
+                  "value": "1"
+                },
+                {
+                  "key": "cod_proveedor",
+                  "value": "8"
+                },
+                {
+                  "key": "status",
+                  "value": "1"
+                },
+                {
+                  "key": "cedula",
+                  "value": "1234874"
+                },
+                {
+                  "key": "nombre",
+                  "value": "asfa"
+                },
+                {
+                  "key": "apellido",
+                  "value": "sadvsga"
+                },
+                {
+                  "key": "correo",
+                  "value": "lucas@gmail.com"
+                },
+                {
+                  "key": "rif",
+                  "value": "V12345678"
+                },
+                {
+                  "key": "telefono",
+                  "value": "04121234567"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{proveedor_url}}",
+              "host": [
+                "{{proveedor_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "eliminar proveedor",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Respuesta json\",()=>{\r\n    pm.response.to.be.json;\r\n});\r\n\r\npm.test(\"estado de eliminar proveedor correcto\",()=>{\r\n    pm.response.to.have.status(200);\r\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "eliminar",
+                  "value": "1"
+                },
+                {
+                  "key": "cod_proveedor",
+                  "value": "5"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{proveedor_url}}",
+              "host": [
+                "{{proveedor_url}}"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "medida",
+      "item": [
+        {
+          "name": "Registrar medida",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Respuesta JSON\", function () {",
+                  "    pm.response.to.be.json;",
+                  "});",
+                  "",
+                  "pm.test(\"Estado correcto: se verificó el endpoint de registrar medida\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "registrar",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "medida",
+                  "value": "caja",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{unidadmedida_url}}",
+              "host": [
+                "{{unidadmedida_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Eliminar medida",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Respuesta JSON\", function () {",
+                  "    pm.response.to.be.json;",
+                  "});",
+                  "",
+                  "pm.test(\"Estado correcto: se verificó el endpoint de eliminar medida\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "eliminar",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "cod_medida",
+                  "value": "12",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{unidadmedida_url}}",
+              "host": [
+                "{{unidadmedida_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Editar medida",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Respuesta JSON\", function () {",
+                  "    pm.response.to.be.json;",
+                  "});",
+                  "",
+                  "pm.test(\"Estado correcto: se verificó el endpoint de editar medida\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "actualizar",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "cod_medida",
+                  "value": "10",
+                  "type": "text"
+                },
+                {
+                  "key": "medida",
+                  "value": "kilo",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{unidadmedida_url}}",
+              "host": [
+                "{{unidadmedida_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Consultar medidas",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "",
+                  "pm.test(\"Estado correcto: se verificó el endpoint de consultar medida\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{unidadmedida_url}}",
+              "host": [
+                "{{unidadmedida_url}}"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "presentacion",
+      "item": [
+        {
+          "name": "registrar",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Respuesta JSON\", () => {",
+                  "  pm.response.to.be.json;",
+                  "});",
+                  "",
+                  "pm.test(\"Estado correcto se verifico el endpoint de registrar presentacion \", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "registrar",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "presentacion",
+                  "value": "bottela",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{presentacion_url}}",
+              "host": [
+                "{{presentacion_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "eliminar",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Respuesta JSON\", () => {",
+                  "  pm.response.to.be.json;",
+                  "});",
+                  "",
+                  "pm.test(\"Estado correcto se elimino el presentacion\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "eliminar",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "cod_presentacion",
+                  "value": "9",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{presentacion_url}}",
+              "host": [
+                "{{presentacion_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "consultar",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Estado correcto se consulto el presentacion\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{presentacion_url}}",
+              "host": [
+                "{{presentacion_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "editar",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"respuesta JSON\", () => {",
+                  "  pm.response.to.be.json;",
+                  "});",
+                  "",
+                  "pm.test(\"status de ediatar presentacion\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "actualizar",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "cod_presentacion",
+                  "value": "9",
+                  "type": "text"
+                },
+                {
+                  "key": "presentacion",
+                  "value": "amor",
+                  "type": "text"
+                },
+                {
+                  "key": "status",
+                  "value": "1",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{presentacion_url}}",
+              "host": [
+                "{{presentacion_url}}"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "rol",
+      "item": [
+        {
+          "name": "registrar",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"respuesta JSON\", () => {",
+                  "    pm.response.to.be.json;",
+                  "});",
+                  "",
+                  "pm.test(\"estado corecto de registar rol\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "registrar",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "rol",
+                  "value": "publicista",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{rol_url}}",
+              "host": [
+                "{{rol_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "editar",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"respuesta JSON\", () => {",
+                  "    pm.response.to.be.json;",
+                  "});",
+                  "",
+                  "pm.test(\"estado corecto de editar\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "actualizar",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "cod_rol",
+                  "value": "12",
+                  "type": "text"
+                },
+                {
+                  "key": "rol",
+                  "value": "comerciante",
+                  "type": "text"
+                },
+                {
+                  "key": "status",
+                  "value": "0",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{rol_url}}",
+              "host": [
+                "{{rol_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "consultar",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "",
+                  "pm.test(\"estado orecto de consultar rol\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{rol_url}}",
+              "host": [
+                "{{rol_url}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "eliminar",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"respuesta JSON\", () => {",
+                  "    pm.response.to.be.json;",
+                  "});",
+                  "",
+                  "pm.test(\"estado corecto de eliminar \", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "eliminar",
+                  "value": "eliminado",
+                  "type": "text"
+                },
+                {
+                  "key": "cod_rol",
+                  "value": "12",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{rol_url}}",
+              "host": [
+                "{{rol_url}}"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "tiposervicio_url",
+      "value": "http://localhost:5000/admin?ruta=tiposervicio"
+    },
+    {
+      "key": "compra_url",
+      "value": "http://localhost:5000/admin?ruta=compra"
+    },
+    {
+      "key": "producto_url",
+      "value": ""
+    },
+    {
+      "key": "tipoproducto_url",
+      "value": ""
+    },
+    {
+      "key": "marca_url",
+      "value": ""
+    },
+    {
+      "key": "categoria_url",
+      "value": ""
+    },
+    {
+      "key": "promo_url",
+      "value": ""
+    },
+    {
+      "key": "proveedor_url",
+      "value": ""
+    },
+    {
+      "key": "cliente_url",
+      "value": ""
+    },
+    {
+      "key": "empresa_url",
+      "value": ""
+    },
+    {
+      "key": "especialista_url",
+      "value": ""
+    },
+    {
+      "key": "reservas_url",
+      "value": ""
+    },
+    {
+      "key": "reserva_url",
+      "value": ""
+    },
+    {
+      "key": "usuarios_url",
+      "value": ""
+    },
+    {
+      "key": "unidad_url",
+      "value": ""
+    },
+    {
+      "key": "unidadmedida_url",
+      "value": ""
+    },
+    {
+      "key": "presentacion_url",
+      "value": ""
+    },
+    {
+      "key": "rol_url",
+      "value": ""
+    }
+  ]
+}
