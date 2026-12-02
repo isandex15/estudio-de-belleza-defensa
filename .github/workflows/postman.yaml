@@ -94,6 +94,7 @@ jobs:
             --env-var "empresa_url=http://127.0.0.1:5000/admin?ruta=empresa" \
             --env-var "especialista_url=http://127.0.0.1:5000/admin?ruta=especialidad" \
             --env-var "reservas_url=http://127.0.0.1:5000/admin?ruta=inicio" \
+            --env-var "reserva_url=http://127.0.0.1:5000/admin?ruta=reserva" \
             --env-var "usuarios_url=http://127.0.0.1:5000/admin?ruta=usuarios" \
             --env-var "unidad_url=http://127.0.0.1:5000/admin?ruta=unidad" \
             --env-var "unidadmedida_url=http://127.0.0.1:5000/admin?ruta=unidadmedida" \
